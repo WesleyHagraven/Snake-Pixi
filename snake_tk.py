@@ -7,7 +7,10 @@ Snake game implemented with Tkinter (canvas-based).
 
 import random
 import sys
+import os
+import json
 import tkinter as tk
+from tkinter import messagebox, simpledialog
 
 # Game configuration
 CELL_SIZE = 20
@@ -30,6 +33,8 @@ TONGUE_COLOR = "#ff0040"
 
 # Behavior: wrap at edges (True) or treat edges as walls (False)
 WRAP_EDGES = True
+HIGHSCORE_FILE = os.path.join(os.path.dirname(__file__), 'scores.json')
+MAX_HIGH_SCORES = 10
 
 
 # clamp_pos is implemented as an instance method below so it can use the
@@ -119,6 +124,70 @@ class SnakeTk:
         self.pixel_offset_x = (cw - (self.grid_w * CELL_SIZE)) // 2
         self.pixel_offset_y = (ch - (self.grid_h * CELL_SIZE)) // 2
 
+        # clear any game-over prompt flag so a new game can prompt again
+        self._game_over_prompted = False
+
+    # High score persistence
+    def load_scores(self):
+        try:
+            with open(HIGHSCORE_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+        except Exception:
+            pass
+        return []
+
+    def save_scores(self, scores):
+        try:
+            with open(HIGHSCORE_FILE, 'w', encoding='utf-8') as f:
+                json.dump(scores, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            # non-fatal: show message
+            messagebox.showerror('Error', f'Could not save high scores: {e}')
+
+    def add_score(self, name, score):
+        scores = self.load_scores()
+        from datetime import datetime
+        entry = {'name': name, 'score': int(score), 'date': datetime.utcnow().isoformat()}
+        scores.append(entry)
+        # sort desc and trim
+        scores = sorted(scores, key=lambda e: e['score'], reverse=True)[:MAX_HIGH_SCORES]
+        self.save_scores(scores)
+
+    def show_high_scores(self):
+        scores = self.load_scores()
+        if not scores:
+            messagebox.showinfo('High Scores', 'No high scores yet.')
+            return
+        lines = [f"{i+1}. {s['name']} — {s['score']}" for i, s in enumerate(scores)]
+        messagebox.showinfo('High Scores', '\n'.join(lines))
+
+    def on_game_over(self):
+        # only prompt once per game over
+        if getattr(self, '_game_over_prompted', False):
+            return
+        self._game_over_prompted = True
+
+        # Ask whether to save
+        try:
+            save = messagebox.askyesno('Save score?', f'Your score: {self.score}\nSave to high scores?')
+        except Exception:
+            # if dialogs fail for any reason, just reset
+            self.reset()
+            return
+
+        if save:
+            name = simpledialog.askstring('Name', 'Enter your name:', parent=self.root)
+            if not name:
+                name = 'Anonymous'
+            self.add_score(name, self.score)
+            messagebox.showinfo('Saved', 'Score saved to highscores.')
+            # Optionally show the list
+            self.show_high_scores()
+        # Restart game (without saving if they chose not to)
+        self.reset()
+
     def spawn_food(self):
         free = [(x, y) for x in range(self.grid_w) for y in range(self.grid_h) if (x, y) not in self.snake]
         self.food = random.choice(free) if free else None
@@ -179,6 +248,8 @@ class SnakeTk:
                 self.game_over = True
                 self.draw()
                 self.move_job = None
+                # prompt to save / restart
+                self.on_game_over()
                 return
             new_head = (nx, ny)
 
@@ -186,6 +257,8 @@ class SnakeTk:
             self.game_over = True
             self.draw()  # show game over
             self.move_job = None
+            # prompt to save / restart
+            self.on_game_over()
             return
 
         self.snake.insert(0, new_head)
