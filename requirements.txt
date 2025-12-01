@@ -1,1 +1,14 @@
-pygame>=2.0.0
+## Minimal requirements for running the Tkinter Snake app
+
+# The game is pure Python and uses Tkinter (the stdlib GUI toolkit). On most
+# standard Python installations (Windows, macOS) Tkinter is included. On some
+# Linux distributions you may need to install the system package:
+#   Debian/Ubuntu: sudo apt install python3-tk
+#   Fedora: sudo dnf install python3-tkinter
+
+# Python version requirement
+python>=3.8
+
+# No additional pip packages are required. If you add optional features that
+# require external libraries (images, sounds), list them here.
+
